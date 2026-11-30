@@ -48,9 +48,10 @@ app.whenReady().then(async()=>{
    await run(`document.querySelector('#document-draft-box').click()`);await wait(`!!document.querySelector('#work-recovery-modal')`);win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await wait(`!document.querySelector('#work-recovery-modal')`);
    await run(`document.querySelector('#document-draft-box').click()`);await wait(`!!document.querySelector('#work-recovery-modal [data-resume]')`);await run(`[...document.querySelectorAll('#work-recovery-modal article')].find(n=>n.textContent.includes('RESTART BUYER')).querySelector('[data-resume]').click()`);await wait(`!document.querySelector('#work-recovery-modal')`);assert.deepEqual(await run(`structuredClone(quoteSettingsContext.editingRecords.quote.buyer)`),JSON.parse(fs.readFileSync(path.join(dir,'expected-country.json'))));
    assert.equal(await run(`document.querySelector('#quote-items [data-domestic-role=destination]').value`),'Shanghai Port / 上海港');
+   await set('#buyer-contact','DIRTY EDIT BEFORE CLEAR');await run('window.flushPendingWork()');
    const before=state(),rows=(await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt),sample=rows[0];assert(sample);await api('/api/work-drafts/discard-many','POST',{rows:[{...sample,revision:Number(sample.revision||0)-1}]},409);assert.equal((await api('/api/work-drafts')).drafts.length,rows.length,'concurrent mismatch leaves all drafts intact');
-   await run(`window.confirm=()=>true;document.querySelector('#document-draft-box').click()`);await wait(`!!document.querySelector('[data-discard-all]')`);await click('[data-discard-all]');await wait(`!document.querySelector('#work-recovery-modal')`);assert.equal((await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt).length,0);assert.equal(state(),before,'bulk deletion protects all business records');
-   const late=await api('/api/work-drafts','POST',sample);assert(late.discarded,'late unload cannot recreate deleted draft');await run('window.flushPendingWork()');assert.equal((await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt).length,0,'unchanged editor does not recreate deleted recovery');
+   await run(`window.confirm=()=>true;document.querySelector('#document-draft-box').click()`);await wait(`!!document.querySelector('[data-discard-all]')`);const deletionTarget=(await api('/api/work-drafts')).drafts.find(r=>!r.completedAt);await click('[data-discard-all]');await wait(`!document.querySelector('#work-recovery-modal')`);assert.equal((await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt).length,0);assert.equal(state(),before,'bulk deletion protects all business records');
+   const late=await api('/api/work-drafts','POST',deletionTarget);assert(late.discarded,'late unload cannot recreate deleted draft');await run('window.flushPendingWork()');assert.equal((await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt).length,0,'unchanged editor does not recreate deleted recovery');
    await set('#buyer-contact','NEW GENUINE EDIT');await run('window.flushPendingWork()');assert.equal((await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt).length,1,'new edit after deletion remains recoverable');
   }else{
    const rows=(await api('/api/work-drafts')).drafts.filter(r=>!r.completedAt);assert.equal(rows.length,1);assert.equal(rows[0].data.buyer.contact,'NEW GENUINE EDIT');assert(db.prepare('SELECT id FROM quotations WHERE id=?').get('dec-contact-1'),'saved history survives real restart after bulk clear');
@@ -58,5 +59,7 @@ app.whenReady().then(async()=>{
   console.log('PASS December '+phase);
  }catch(e){console.error(e.stack);console.error('Evidence '+dir);if(win.webContents.getURL().startsWith('http'))await shot('failure-'+phase);throw e;}finally{win.destroy();server.closeAllConnections?.();await new Promise(r=>server.close(r));app.quit();}
 }).catch(e=>{console.error(e.stack);app.exit(1)});
+
+
 
 
