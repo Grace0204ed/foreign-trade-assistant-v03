@@ -789,7 +789,7 @@
     products=ProductCatalog.merge(rows.map(toLegacyProduct),products,settings.productHierarchy?.deletedProductIds||[]);
     return rows;
   }
-  async function refreshProductLibrary(){return syncProductLibraryRows((await api('/api/products')).products||[]);}
+  async function refreshProductLibrary(){const [catalog,classification]=await Promise.all([api('/api/products'),api('/api/products/classification')]);if(classification.productHierarchy)settings.productHierarchy=classification.productHierarchy;const rows=syncProductLibraryRows(catalog.products||[]);if(!$('product-picker-modal').hidden)refreshProductPickerFilters();return rows;}
   function acceptProductLibraryResult(result){if(result.productHierarchy){settings.productHierarchy=result.productHierarchy;save(keys.settings,settings);}return result.product;}
   function productVariantText(product){const value=ProductCatalog.identity(product);return [product.model||product.values?.model||'未填写型号',value.year||'年份未填写',({new:'全新',used:'二手'})[value.condition]||'新旧未填写'].join(' · ');}
   function productCategoryChoice(plan){return new Promise(resolve=>{const config=settings.productHierarchy||ProductHierarchy.seed([]),parents=config.nodes.filter(n=>!n.parentId&&!n.deletedAt&&n.active!==false),dialog=document.createElement('dialog');dialog.className='library-duplicate-dialog';dialog.innerHTML='<header><h3>是否创建新分类？</h3><button type="button" data-category-cancel aria-label="关闭">×</button></header><div class="library-duplicate-body"><p>还没有对应分类，可以修改建议名称后创建。</p><label>所属类型<select data-category-parent>'+parents.map(n=>'<option value="'+escapeHtml(n.id)+'" '+(n.id===plan.parentId?'selected':'')+'>'+escapeHtml(n.label)+'</option>').join('')+'</select></label><label style="margin-top:14px">新分类名称<input data-category-name maxlength="100" value="'+escapeHtml(plan.name)+'"></label><p data-category-error role="alert" hidden></p></div><footer><button type="button" data-category-cancel>取消保存</button><button type="button" class="primary" data-category-create>创建分类并继续</button></footer>';const finish=result=>{dialog.close();dialog.remove();resolve(result);};dialog.onclick=event=>{if(event.target.closest('[data-category-cancel]'))return finish(null);if(!event.target.closest('[data-category-create]'))return;const name=dialog.querySelector('[data-category-name]').value.trim(),parent=parents.find(p=>p.id===dialog.querySelector('[data-category-parent]').value);if(!name||!parent){const error=dialog.querySelector('[data-category-error]');error.hidden=false;error.textContent='请填写分类名称并选择所属类型。';return;}finish({name,parentId:parent.id,family:parent.label,suggestion:plan.name});};dialog.oncancel=event=>{event.preventDefault();finish(null);};document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-category-name]').focus();dialog.querySelector('[data-category-name]').select();});}
@@ -1440,6 +1440,7 @@
     if (oldDataView && settingsDataHost) {
       [...oldDataView.children].filter((node) => !node.matches?.("header.page-head")).forEach((node) => settingsDataHost.appendChild(node));
     }
+    window.MetaCustomerExport?.mount();
     const freightSettingsHost = $("settings-freight-host");
     if (freightSettingsHost) {
       [document.querySelector(".country-route-panel"), document.querySelector(".freight-port-admin"), document.querySelector(".freight-rate-admin"), document.querySelector(".freight-text-import")]
@@ -3507,7 +3508,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   function renderCountryOptions() {
     const fromPorts = ports.map((port) => [port.countryName, port.countryChineseName]).filter((item) => item[0] || item[1]);
     const map = new Map();
-    [...countryOptions, ...fromPorts].forEach(([en, zh]) => {
+    [...CustomerCountries.rows.map(row=>[row.en,row.zh]), ...countryOptions, ...fromPorts].forEach(([en, zh]) => {
       const key = normalize(`${en}${zh}`);
       if (!key) return;
       map.set(key, [en || zh, zh || en]);
@@ -4542,7 +4543,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
       documentType: docType,
       ...(docType==='quotation'?{quotationPaperVersion:3}:{}),
       ...(docType==='invoice'?{proformaPaperVersion:2}:{}),
-      ...(['commercial','contract'].includes(docType)?{referencePaperVersion:2}:{}),
+      ...(['commercial','contract'].includes(docType)?{referencePaperVersion:docType==='contract'?3:2}:{}),
       tableHeaderColor: preferredDocumentColor(docType),
       quoteStyle: normalizedQuoteStyle(settings.quoteStyle),
       quoteNumber: nextQuoteNumber(d, advanceNumber, docType),
@@ -5557,7 +5558,8 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
     const historical=currentQuote.isFormal||pdfSnapshotMode;
     const perKind=item&&config?.itemSchemas&&(!historical||((item.kind||'product')!=='product'&&Number(currentQuote.templateSnapshot?.schemaVersion)>=4));
     const effective=perKind?DocumentFormSchema.fields(config,item.kind||'product'):configuredBlockFields("items",settings.quoteLineColumns);
-    const source = effective.map((field) => ({...field,key:field.fieldKey,labelZh:field.zh,labelEn:field.en,type:field.fieldType}));
+    const scoped=item?.kind==='trucking'&&item.values?.domesticTransportVersion?effective.filter(field=>{const key=field.fieldKey,role=DomesticTransport.role(key);if(!role)return true;const aliases=role==='origin'?['originPort','from']:['destinationPort','port','to'];return key===aliases.find(k=>effective.some(f=>f.fieldKey===k));}).map(DomesticTransport.field):effective;
+    const source = scoped.map((field) => ({...field,key:field.fieldKey,labelZh:field.zh,labelEn:field.en,type:field.fieldType}));
     return source
       .slice()
       .sort((a,b)=>(a.key==='itemType'?-1:0)-(b.key==='itemType'?-1:0)||Number(a.sortOrder||0)-Number(b.sortOrder||0))
@@ -5578,6 +5580,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
     const key = escapeHtml(column.key);
     const required = column.required ? " required" : "";
     const isEquipment=(item.kind||"product")==="product";
+    if(item.kind==='trucking'&&DomesticTransport.role(column.key))return DomesticTransport.render(column,item,currentQuote,settings,ports,portOptionLabel,escapeHtml);
     if(item.kind==='freight'&&['description','qty','billingUnit'].includes(column.key))return '<span>'+escapeHtml(column.key==='description'?'海运费':values[column.key]||'1')+'</span>';
     if(['originPort','port','destinationPort'].includes(column.key))return renderTermInput({...column,fieldKey:column.key},values[column.key]||'').replaceAll('data-termfield','data-qfield');
     if(column.catalogKey){const options=OptionCatalog.active(settings,column.catalogKey),value=String(values[column.key]??'');return '<select data-qfield="'+key+'"><option value="">请选择</option>'+options.map(o=>'<option value="'+escapeHtml(o.value)+'"'+(String(o.value)===value?' selected':'')+'>'+escapeHtml(o.labelZh||o.value)+'</option>').join('')+'</select>';}
@@ -5675,7 +5678,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
       const saved=products.find(product=>ProductCatalog.matchesSource(product,currentQuote.editingDetails?.productSourceKey||currentQuote.id,item.id));
       if(saved){item.values||={};item.values.productId=saved.id;}
     }
-    currentQuote.items.forEach(item=>{item.values||={};if(currentQuote.documentType==='packing')item.values={...(currentQuote.packing?.[item.id]||{}),...item.values};quoteLineColumns(item).forEach(f=>{if(!Object.hasOwn(item.values,f.key)&&f.defaultValue!=null)item.values[f.key]=structuredClone(f.defaultValue);});});
+    currentQuote.items.forEach(item=>{item.values||={};if(!currentQuote.savedAt&&!currentQuote.isFormal)DomesticTransport.seed(item,currentQuote,settings);if(currentQuote.documentType==='packing')item.values={...(currentQuote.packing?.[item.id]||{}),...item.values};quoteLineColumns(item).forEach(f=>{if(!Object.hasOwn(item.values,f.key)&&f.defaultValue!=null)item.values[f.key]=structuredClone(f.defaultValue);});});
     $('quote-items').innerHTML=DocumentEditing.lines(currentQuote,quoteLineColumns,(f,item)=>f.key==='image'?(`<div class="quote-row-actions"><div class="quote-action-image-preview"${item.imageDataUrl?'':' hidden'}><img src="${escapeHtml(item.imageDataUrl||'')}" alt="产品图片"></div><label class="file-btn">上传图片<input class="quote-line-image-input" type="file" accept="image/*"></label><button class="clear-line-image" type="button"${item.imageDataUrl?'':' hidden'}>移除图片</button></div>`):renderQuoteLineInput(f,item));
     currentQuote.items.forEach(item=>{const row=$('quote-items').querySelector('[data-id="'+CSS.escape(item.id)+'"]');if(row)enhanceConfiguredMarkup(row,quoteLineColumns(item),'data-qfield');});
     window.DocumentFormUI?.quote(currentQuote.documentType);
@@ -5720,13 +5723,18 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
     $('product-picker-category').innerHTML=options(products.map(p=>p.category),state.category);
     $('product-picker-brand').innerHTML=options(products.map(p=>p.brand||p.values?.brand),state.brand);
 
+    refreshProductPickerFilters();
     renderProductPicker();
     $("product-picker-modal").hidden = false;
     $("product-picker-search").focus();
     const generation=++productPickerGeneration,current=()=>generation===productPickerGeneration&&!$('product-picker-modal').hidden;
-    refreshProductLibrary().then(async rows=>{if(!current())return;renderProductPicker();for(const product of rows){if(!current())break;if(!ProductCatalog.sources(product).length||!ProductCatalog.generic(product.category)||deferredProductCategories.has(product.id))continue;let plan=ProductCatalog.categoryPlan(product,settings.productHierarchy||ProductHierarchy.seed([]));if(!plan.exists){plan=await productCategoryChoice(plan);if(!plan){deferredProductCategories.add(product.id);continue;}}if(!current())break;const payload=ProductCatalog.classified(product,plan);payload.categoryResolved=true;if(plan.suggestion)payload.values._categorySuggestion=plan.suggestion;const result=await api('/api/products/'+encodeURIComponent(product.id),{method:'PUT',body:JSON.stringify(payload)});acceptProductLibraryResult(result);syncProductLibraryRows(serverProducts.filter(p=>p.id!==product.id).concat(result.product));save(keys.products,products);if(current())renderProductPicker();}}).catch(error=>toast('产品库刷新失败，当前资料仍保留：'+error.message));
+    refreshProductLibrary().then(async rows=>{if(!current())return;renderProductPicker();for(const product of rows){if(!current())break;if(!ProductCatalog.sources(product).length||!ProductCatalog.generic(product.category)||deferredProductCategories.has(product.id))continue;let plan=ProductCatalog.categoryPlan(product,settings.productHierarchy||ProductHierarchy.seed([]));if(!plan.exists){plan=await productCategoryChoice(plan);if(!plan){deferredProductCategories.add(product.id);continue;}}if(!current())break;const payload=ProductCatalog.classified(product,plan);payload.categoryResolved=true;if(plan.suggestion)payload.values._categorySuggestion=plan.suggestion;const result=await api('/api/products/'+encodeURIComponent(product.id),{method:'PUT',body:JSON.stringify(payload)});acceptProductLibraryResult(result);syncProductLibraryRows(serverProducts.filter(p=>p.id!==product.id).concat(result.product));save(keys.products,products);if(current()){refreshProductPickerFilters();renderProductPicker();}}}).catch(error=>toast('产品库刷新失败，当前资料仍保留：'+error.message));
   }
 
+  function refreshProductPickerFilters(){
+    const config=window.ProductHierarchyWorkspace?.config(),minor=(config?.nodes||[]).filter(n=>n.parentId&&!n.deletedAt&&n.active!==false&&config.nodes.some(p=>p.id===n.parentId&&!p.parentId&&!p.deletedAt&&p.active!==false));
+    for(const [id,values]of [['product-picker-category',[...products.map(p=>p.category),...minor.map(n=>n.label)]],['product-picker-brand',products.map(p=>p.brand||p.values?.brand)]]){const select=$(id);if(!select)continue;const prior=select.value,unique=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));select.innerHTML='<option value="">全部</option>'+unique.map(v=>'<option value="'+escapeHtml(v)+'">'+escapeHtml(v)+'</option>').join('');select.value=unique.includes(prior)?prior:'';}
+  }
   function renderPickerHierarchy(ids=[]){
     const config=window.ProductHierarchyWorkspace?.config();if(!config)return;
     let host=$('product-picker-hierarchy');if(!host){host=document.createElement('div');host.id='product-picker-hierarchy';host.className='form-grid';$('product-picker-search').after(host);}
@@ -5740,11 +5748,10 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   }
 
   function renderProductPicker() {
-    const keyword = normalize($("product-picker-search")?.value || "");
+    const keyword = $("product-picker-search")?.value.trim() || "";
     const category=$('product-picker-category')?.value||'',brand=$('product-picker-brand')?.value||'';
     const hierarchy=[...document.querySelectorAll('[data-picker-hierarchy]')].map(n=>n.value);productPickerStates.set(productPickerKey(),{search:$('product-picker-search').value,category,brand,hierarchy});
-    const searchable=product=>[...Object.entries(product).filter(([key,value])=>!/(image|photo|snapshot)/i.test(key)&&['string','number'].includes(typeof value)).map(([,value])=>value),...Object.entries(product.values||{}).filter(([key])=>!/(image|photo)/i.test(key)).map(([,value])=>value)].join(' ');
-    const list=products.filter(product=>(!hierarchy.some(Boolean)||hierarchy.every((id,i)=>!id||ProductHierarchy.resolve(ProductHierarchyWorkspace.config(),product)[i]===id))&&(!category||product.category===category)&&(!brand||(product.brand||product.values?.brand)===brand)&&(!keyword||normalize(searchable(product)).includes(keyword))).sort((a,b)=>String(a.model||a.values?.model||productDisplayName(a)).localeCompare(String(b.model||b.values?.model||productDisplayName(b)),'zh-CN',{numeric:true,sensitivity:'base'}));
+    const list=products.filter(product=>(!hierarchy.some(Boolean)||hierarchy.every((id,i)=>!id||ProductHierarchy.resolve(ProductHierarchyWorkspace.config(),product)[i]===id))&&(!category||product.category===category)&&(!brand||(product.brand||product.values?.brand)===brand)&&ProductCatalog.pickerMatches(product,keyword)).sort(ProductCatalog.pickerCompare);
     $("product-picker-list").innerHTML = list.map((product) => `
       <label class="product-pick-card${productPickerSelection.has(product.id)?' is-selected':''}" data-product-id="${escapeHtml(product.id)}"><input type="checkbox" data-pick-product="${escapeHtml(product.id)}" ${productPickerSelection.has(product.id)?'checked':''}>
         ${ProductCatalog.image(product) ? `<img src="${escapeHtml(ProductCatalog.image(product))}" alt="商品图片">` : `<div class="thumb-empty">暂无图片</div>`}
@@ -6494,12 +6501,10 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
     clear();
   }
   function renderDocumentSignature(type) {
-    const e=escapeHtml,l=(en,zh)=>e(labelText(en,zh));
-    const signed=DocumentWorkflow.signing(currentQuote,currentQuote.companySnapshot||settings,type);
-    const parties=DocumentEditingModel.parties(currentQuote,type);
-    const seller=parties.seller?`<div class="document-seller-signature"><h3>${l('For and on behalf of the Seller','卖方公司授权签署')}</h3><p><b>${l('Company','公司全称')}:</b> ${e(localizedText(settings.companyNameEn,settings.companyNameZh))}</p><p><b>${l('Authorized Signatory','授权签字人')}:</b> ${e(signed.name)}</p><p><b>${l('Title','职务')}:</b> ${e(signed.title)}</p>${DocumentWorkflow.signingHTML(signed)}<p>${l('Date','日期')}: ${e(DocumentWorkflow.dateText(currentQuote.quoteDate,displayMode()))}</p></div>`:'';
-    const automatic=currentQuote.editingDetails?.display?.version===1;
-    const buyer=parties.buyer&&currentQuote.buyer?.identity!=='none'?`<div class="document-buyer-signature"><h3>${l('Buyer signature','买方签署')}</h3><p>${e(currentQuote.buyer.company||currentQuote.buyer.contact||'')}</p><p>${l('Authorized Signatory','授权签字人')}: ${automatic?e(currentQuote.buyer.contact||'____________________'):'____________________'}</p>${automatic?'':`<p>${l('Title','职务')}: ____________________</p>`}<p>${l('Signature','签字')}: <span data-manual-signature>____________________</span></p>${automatic?'<span data-manual-seal class="manual-seal-space"></span>':''}<p>${l('Date','日期')}: ${automatic?e(DocumentWorkflow.dateText(currentQuote.quoteDate,displayMode())):'____________________'}</p></div>`:'';
+    const e=escapeHtml,l=(en,zh)=>e(labelText(en,zh)),signed=DocumentWorkflow.signing(currentQuote,currentQuote.companySnapshot||settings,type),parties=DocumentEditingModel.parties(currentQuote,type),manual=currentQuote.editingDetails?.display?.signingMode==='manual',blank='____________________';
+    const seller=parties.seller?`<div class="document-seller-signature"><h3>${l('For and on behalf of the Seller','卖方公司授权签署')}</h3><p><b>${l('Company','公司全称')}:</b> ${e(localizedText(settings.companyNameEn,settings.companyNameZh))}</p><p><b>${l('Authorized Signatory','授权签字人')}:</b> <span data-signatory-name>${manual?blank:e(signed.name)}</span></p><p><b>${l('Title','职务')}:</b> <span data-signatory-title>${manual?blank:e(signed.title)}</span></p>${DocumentWorkflow.signingHTML(signed)}<p>${l('Date','日期')}: <span data-signing-date>${manual?blank:e(DocumentWorkflow.dateText(currentQuote.quoteDate,displayMode()))}</span></p></div>`:'';
+    const automatic=!manual&&currentQuote.editingDetails?.display?.version===1;
+    const buyer=parties.buyer&&currentQuote.buyer?.identity!=='none'?`<div class="document-buyer-signature"><h3>${l('Buyer signature','买方签署')}</h3><p>${e(currentQuote.buyer.company||(manual?'':currentQuote.buyer.contact)||'')}</p><p>${l('Authorized Signatory','授权签字人')}: <span data-signatory-name>${automatic?e(currentQuote.buyer.contact||blank):blank}</span></p>${automatic?'':`<p>${l('Title','职务')}: <span data-signatory-title>${blank}</span></p>`}<p>${l('Signature','签字')}: <span data-manual-signature>${blank}</span></p>${automatic||manual?'<span data-manual-seal class="manual-seal-space"></span>':''}<p>${l('Date','日期')}: <span data-signing-date>${automatic?e(DocumentWorkflow.dateText(currentQuote.quoteDate,displayMode())):blank}</span></p></div>`:'';
     return seller||buyer?`<section class="document-signature-block ${seller&&buyer?'document-dual-signatures':''}">${seller}${buyer}</section>`:'';
   }
   function compactDocumentHeader(){
@@ -6730,7 +6735,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
     q.savedAt = "";
     if(q.documentType==='quotation')q.quotationPaperVersion=3;
     if(q.documentType==='invoice')q.proformaPaperVersion=2;
-    if(['commercial','contract'].includes(q.documentType))q.referencePaperVersion=2;
+    if(['commercial','contract'].includes(q.documentType))q.referencePaperVersion=q.documentType==='contract'?3:2;
     currentQuote = q;
     switchView("quote");
     bindQuoteToForm();
@@ -7057,7 +7062,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
 
       if(e.target.matches(".quote-item-type")){
         const row=e.target.closest(".quote-line"),kind=e.target.selectedOptions[0]?.dataset.kind||"product";
-        if(row){collectQuoteFromForm();const item=currentQuote.items.find(record=>record.id===row.dataset.id);if(item){const priorKind=item.kind;const oldType=item.values.itemType;if(kind==='freight'&&priorKind!=='freight')item.values.qty=1;item.kind=kind;item.values.itemType=e.target.value;item.values.itemKind=kind;item.values.itemTypeLabelZh=e.target.selectedOptions[0]?.dataset.labelZh||e.target.value;item.values.itemTypeLabelEn=e.target.selectedOptions[0]?.dataset.labelEn||e.target.value;if(kind!=='product'){if(!item.values.description||/^(used|二手|Used \/ 二手|设备|海运费|国内运输费|港杂及报关费|保险费|拆装费|其他费用)$/i.test(item.values.description.trim()))item.values.description=[e.target.selectedOptions[0]?.dataset.labelEn,e.target.selectedOptions[0]?.dataset.labelZh].filter(Boolean).join(' / ')||e.target.value;item.values.hsCode='';}}renderQuoteItems();renderPreview();return;}
+        if(row){collectQuoteFromForm();const item=currentQuote.items.find(record=>record.id===row.dataset.id);if(item){const priorKind=item.kind;const oldType=item.values.itemType;if(kind==='freight'&&priorKind!=='freight')item.values.qty=1;item.kind=kind;item.values.itemType=e.target.value;item.values.itemKind=kind;if(kind==='trucking'&&priorKind!=='trucking')DomesticTransport.seed(item,currentQuote,settings);item.values.itemTypeLabelZh=e.target.selectedOptions[0]?.dataset.labelZh||e.target.value;item.values.itemTypeLabelEn=e.target.selectedOptions[0]?.dataset.labelEn||e.target.value;if(kind!=='product'){if(!item.values.description||/^(used|二手|Used \/ 二手|设备|海运费|国内运输费|港杂及报关费|保险费|拆装费|其他费用)$/i.test(item.values.description.trim()))item.values.description=[e.target.selectedOptions[0]?.dataset.labelEn,e.target.selectedOptions[0]?.dataset.labelZh].filter(Boolean).join(' / ')||e.target.value;item.values.hsCode='';}}renderQuoteItems();renderPreview();return;}
       }
       if (e.target.matches(".quote-line-image-input")) {
         if (!e.target.files?.[0]) return;
@@ -7609,13 +7614,14 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   function showWorkRecovery(){
     if(!workRecoveryLoaded)return workRecoveryReady.then(()=>showWorkRecovery()).catch(error=>toast("草稿读取失败："+error.message));
     const rows=Object.values(readWork()).filter(r=>!r.completedAt).sort((a,b)=>b.savedAt.localeCompare(a.savedAt));if(!rows.length)return toast('暂无未完成工作');
-    document.getElementById('work-recovery-modal')?.remove();const modal=document.createElement('div');modal.id='work-recovery-modal';modal.className='modal';modal.setAttribute('role','dialog');modal.setAttribute('aria-label','恢复未完成工作');
+    document.getElementById('work-recovery-modal')?.remove();const modal=document.createElement('div');modal.id='work-recovery-modal';modal.className='modal work-recovery-modal';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','恢复未完成工作');
     const names={quote:'单证',products:'产品编辑',invitation:'邀请函',agency:'代理文件'};
-    modal.innerHTML='<div class="modal-card"><h3>草稿箱与异常恢复</h3>'+rows.map((r,i)=>'<article><p>'+escapeHtml((r.category==='draft'?'已保存草稿':'异常恢复缓存')+' · '+(names[r.kind]||r.kind)+' · '+(r.kind==='quote'?documentTypeOf(r.data.documentType).labelZh:r.data.product?.category||'')+' · '+r.label+' · '+([r.data.buyer?.company||r.data.visitorCompany||r.data.agentName||r.data.visitorName,r.data.buyer?.country||r.data.country,r.kind==='invitation'?r.data.visitorName:'',(r.data.items||[]).slice(0,3).map(item=>item.values?.description||item.values?.model||'').filter(Boolean).join('、'),r.data.product?.values?.name||r.data.product?.model].filter(Boolean).join(' · '))+' · '+new Date(r.savedAt).toLocaleString())+'</p><button data-resume="'+i+'">继续编辑</button> <button data-discard="'+i+'">放弃草稿</button></article>').join('')+'<button data-close>稍后处理</button></div>';document.body.append(modal);
-    const recoveryTabs=document.createElement('nav');recoveryTabs.className='document-block-tabs';recoveryTabs.innerHTML='<button type="button" data-work-filter="all" aria-pressed="true">全部未完成</button><button type="button" data-work-filter="draft">草稿箱（'+rows.filter(r=>r.category==='draft').length+'）</button><button type="button" data-work-filter="recovery">异常恢复（'+rows.filter(r=>r.category!=='draft').length+'）</button>';modal.querySelector('h3').after(recoveryTabs);
+    modal.innerHTML='<div class="modal-card work-recovery-card"><header><h3>草稿箱与异常恢复</h3><button type="button" data-close aria-label="关闭草稿箱">关闭</button></header><div class="work-recovery-list">'+rows.map((r,i)=>'<article><p>'+escapeHtml((r.category==='draft'?'已保存草稿':'异常恢复缓存')+' · '+(names[r.kind]||r.kind)+' · '+(r.kind==='quote'?documentTypeOf(r.data.documentType).labelZh:r.data.product?.category||'')+' · '+r.label+' · '+([r.data.buyer?.company||r.data.visitorCompany||r.data.agentName||r.data.visitorName,r.data.buyer?.country||r.data.country,r.kind==='invitation'?r.data.visitorName:'',(r.data.items||[]).slice(0,3).map(item=>item.values?.description||item.values?.model||'').filter(Boolean).join('、'),r.data.product?.values?.name||r.data.product?.model].filter(Boolean).join(' · '))+' · '+new Date(r.savedAt).toLocaleString())+'</p><button data-resume="'+i+'">继续编辑</button> <button data-discard="'+i+'">放弃草稿</button></article>').join('')+'</div><footer><span>共 '+rows.length+' 项未完成工作</span><button type="button" class="danger" data-discard-all>全部删除</button><button type="button" data-close>关闭</button></footer></div>';document.body.append(modal);modal.tabIndex=-1;modal.focus();modal.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();modal.remove();}};
+    const recoveryTabs=document.createElement('nav');recoveryTabs.className='document-block-tabs';recoveryTabs.innerHTML='<button type="button" data-work-filter="all" aria-pressed="true">全部未完成</button><button type="button" data-work-filter="draft">草稿箱（'+rows.filter(r=>r.category==='draft').length+'）</button><button type="button" data-work-filter="recovery">异常恢复（'+rows.filter(r=>r.category!=='draft').length+'）</button>';modal.querySelector('header').after(recoveryTabs);
     recoveryTabs.onclick=e=>{const button=e.target.closest('[data-work-filter]');if(!button)return;const filter=button.dataset.workFilter;recoveryTabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));modal.querySelectorAll('article').forEach((article,i)=>article.hidden=filter!=='all'&&(rows[i].category==='draft'?'draft':'recovery')!==filter);};
     modal.onclick=async e=>{try{
-      if(e.target.matches('[data-close]'))return modal.remove();
+      if(e.target===modal||e.target.closest('[data-close]'))return modal.remove();
+      if(e.target.closest('[data-discard-all]')){if(!confirm('确认删除全部 '+rows.length+' 项草稿和异常恢复缓存？已保存的历史单据、客户和产品不会删除。'))return;await workQueue;const expected=rows.map(row=>({key:row.key,revision:row.revision||0,savedAt:row.savedAt})),result=await api('/api/work-drafts/discard-many',{method:'POST',body:JSON.stringify({rows:expected})});const deleted=new Set(result.keys);for(const key of deleted){pendingWork.delete(key);dirtyWork.delete(key);delete workRecords[key];}for(const [key,source]of recoveredKeys)if(deleted.has(source))recoveredKeys.delete(key);if(deleted.has(productDraftSource))productDraftSource='';for(const kind of ['quote','agency','invitation']){const doc=workflowDocument(kind);if(doc&&deleted.has(doc.sourceDraftKey))delete doc.sourceDraftKey;}if(deleted.has(currentWorkKey()))markWorkBaseline();modal.remove();toast('已删除 '+deleted.size+' 项未完成工作。');return;}
       if(e.target.dataset.discard!=null){const row=rows[e.target.dataset.discard];if(!confirm('确认放弃此草稿？其他草稿和业务记录保持不变。'))return;
         await workQueue.catch(()=>{});await api('/api/work-drafts/'+encodeURIComponent(row.key),{method:'DELETE'});pendingWork.delete(row.key);dirtyWork.delete(row.key);delete workRecords[row.key];modal.remove();return showWorkRecovery();}
       if(e.target.dataset.resume==null)return;const row=rows[e.target.dataset.resume];persistWork();await workQueue;workRestoring=true;

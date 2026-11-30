@@ -38,3 +38,7 @@
  #quote-preview.trade-layout-invoice:has(.document-financial-terms) :is(.preview-panel,.document-section){padding-top:6px;padding-bottom:6px;margin-bottom:6px}
  #quote-preview.trade-layout-invoice:has(.document-financial-terms) .document-parties{margin-bottom:6px}
 }
+
+#quote-preview .reference-contract-grid table{width:100%;border-collapse:collapse;border:1px solid #64748b;table-layout:fixed;margin:8px 0}#quote-preview .reference-contract-grid th,#quote-preview .reference-contract-grid td{border:1px solid #94a3b8;padding:7px 5px;vertical-align:middle;overflow-wrap:anywhere}#quote-preview .reference-contract-grid thead{display:table-header-group}#quote-preview .reference-contract-grid tr{break-inside:avoid}#quote-preview .reference-contract-grid .preview-col-description{white-space:normal}
+
+#quote-preview .reference-contract-grid .proforma-line-details{font-size:10.5px;line-height:1.4;font-weight:400;margin-top:5px}#quote-preview .reference-contract-grid .proforma-detail-label{font-weight:500;color:#4b6079}#quote-preview .reference-contract-grid img{max-width:110px;max-height:75px;object-fit:contain}#quote-preview .reference-contract-grid [data-proforma-detail=image]{margin-top:5px}

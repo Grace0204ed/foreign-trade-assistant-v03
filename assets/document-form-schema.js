@@ -13,8 +13,9 @@
  const freight=[field('route','运输方式','Transport Mode','select'),field('originPort','起运港','Port of Loading','combobox'),field('port','目的港','Port of Discharge','combobox'),field('containerType','柜型','Container Type','select')];
  const common=[field('description','费用名称／费用说明','Charge Description','textarea',{required:true}),field('qty','计费数量','Billing Quantity','number',{required:true,defaultValue:'1'}),field('billingUnit','计费单位','Billing Unit','select'),field('unitPrice','单价','Unit Price','money'),field('currency','币种','Currency','currency'),field('amount','金额','Amount','calculated'),field('remark','备注','Remark','textarea')];
  function ensure(config,settings,type,itemTypes){
-  if(!config)return config;config.blocks||={};for(const key of ['basic','customer','items','terms'])config.blocks[key]||=[];
+  if(!config)return config;if(type==='agency'){const boundary=typeof module==='object'&&module.exports?require('./authorization-boundary'):globalThis.AuthorizationBoundary;boundary.cleanConfig(config);}config.blocks||={};for(const key of ['basic','customer','items','terms'])config.blocks[key]||=[];
   if(Array.isArray(config.blocks.basic))config.blocks.basic=config.blocks.basic.filter(f=>!['quoteNumber','authorizationNumber','invitationNumber','date','quoteDate','invoiceDate'].includes(f.fieldKey));
+  if(['quotation','invoice','contract','commercial'].includes(type)&&!config.buyerCountryVersion){let country=config.blocks.customer.find(f=>f.fieldKey==='country'&&!f.deletedAt);if(!country){country=field('country','国家/地区','Country','combobox',{sortOrder:20});config.blocks.customer.push(country);}country.visible=true;country.active=true;config.buyerCountryVersion=1;}
   const first=Number(config.formSchemaVersion||0)<1;
   if(first){
    if(type==='quotation'&&Array.isArray(settings.optionCatalog?.paymentConditions)&&!settings.optionCatalog.paymentConditions.some(o=>String(o.value).toUpperCase()==='USDT'))settings.optionCatalog.paymentConditions.push({id:'paymentConditions:USDT',value:'USDT',labelZh:'USDT',labelEn:'USDT',active:true,sortOrder:90});

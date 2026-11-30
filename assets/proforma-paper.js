@@ -10,6 +10,12 @@
   const active=version(record)>=2;host.classList.toggle('proforma-paper',active);
   if(!active){delete host.dataset.proformaPaperVersion;return;}
   record.proformaPaperVersion=2;host.dataset.proformaPaperVersion='2';
+  compactTables(host);
+  for(const p of host.querySelectorAll('.document-parties p')){const label=p.querySelector('b');if(label&&p.textContent.trim()===label.textContent.trim())p.remove();}
+  for(const field of host.querySelectorAll('.document-parties .document-customer-field[data-field-key=email]'))if(!meaningful(field.querySelector('bdi')))field.remove();
+  if(contactLabel)for(const label of host.querySelectorAll('.compact-company-contact b'))if(['Quotation Contact:','报价负责人:','报价负责人：'].includes(label.textContent.trim()))label.textContent=contactLabel+':';
+ }
+ function compactTables(host){
   const doc=host.ownerDocument,tables=[...host.querySelectorAll('table.document-item-group')],headers=new Map(),order=[],rows=[];
   for(const table of tables){
    const columns=[...table.querySelectorAll('thead tr:first-child th')].map(header=>{const key=columnKey(header);if(key&&!headers.has(key)){headers.set(key,header);order.push(key);}return{key,header};});
@@ -53,9 +59,6 @@
    }
    table.append(cols,head,body);tables[0].before(table);tables.forEach(node=>node.remove());
   }
-  for(const p of host.querySelectorAll('.document-parties p')){const label=p.querySelector('b');if(label&&p.textContent.trim()===label.textContent.trim())p.remove();}
-  for(const field of host.querySelectorAll('.document-parties .document-customer-field[data-field-key=email]'))if(!meaningful(field.querySelector('bdi')))field.remove();
-  if(contactLabel)for(const label of host.querySelectorAll('.compact-company-contact b'))if(['Quotation Contact:','报价负责人:','报价负责人：'].includes(label.textContent.trim()))label.textContent=contactLabel+':';
  }
  function fit(host){
   if(!host?.classList.contains('proforma-paper'))return;
@@ -65,5 +68,5 @@
    const widths=globalThis.DocumentPresentation.columnWidths(keys,minimums,available);[...table.querySelector('colgroup').children].forEach((col,i)=>col.style.width=widths[i]+'%');
   }
  }
- return{version,apply,fit};
+ return{version,apply,fit,compactTables};
 });

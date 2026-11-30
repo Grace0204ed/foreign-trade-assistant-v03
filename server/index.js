@@ -4,6 +4,7 @@ const express = require("express");
 const OptionCatalog = require('../assets/option-catalog');
 const ProductHierarchy = require('../assets/product-hierarchy');
 const ProductCatalog = require('../assets/product-catalog');
+const AuthorizationBoundary=require('../assets/authorization-boundary');
 
 
 const { db, id, now, normalize, dbPath } = require("./db");
@@ -50,6 +51,8 @@ app.post('/api/products/parse-file', requireLogin, (req,res)=>{
 });
 require("./work-drafts")(app, db);
 require("./document-identities")(app,db,browserStatePath);
+require('./meta-customer-export').install(app,db,requireLogin,requireAdmin);
+app.get('/api/products/classification',requireLogin,(req,res)=>{const settings=JSON.parse(db.prepare('SELECT data_json FROM company_settings WHERE id=1').get().data_json);res.json({ok:true,productHierarchy:settings.productHierarchy||null});});
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use("/uploads", express.static(uploadDir));
 app.post("/api/uploads/image", requireLogin, requireAdmin, express.raw({ type: ["image/jpeg","image/png","image/webp"], limit: "8mb" }), (req, res) => {
@@ -781,7 +784,8 @@ app.delete("/api/agent-authorizations/:id", requireLogin, (req, res) => {
 
 app.get("/api/settings", requireLogin, (req, res) => {
   const row = db.prepare("SELECT data_json FROM company_settings WHERE id=1").get();
-  ok(res, { settings: JSON.parse(row.data_json) });
+  const settings=AuthorizationBoundary.cleanSettings(JSON.parse(row.data_json));if(JSON.stringify(settings)!==row.data_json)db.prepare('UPDATE company_settings SET data_json=?,updated_at=? WHERE id=1').run(JSON.stringify(settings),now());
+  ok(res, { settings });
 });
 
 const classificationDeletion = require('./classification-delete').createClassificationDeletion({db,backupDir});
@@ -823,7 +827,7 @@ app.put("/api/settings/document-color", requireLogin, requireAdmin, (req, res) =
 app.put("/api/settings", requireLogin, requireAdmin, (req, res) => {
   try {
     const previous=JSON.parse(db.prepare('SELECT data_json FROM company_settings WHERE id=1').get().data_json);
-    const settings=OptionCatalog.reconcile(req.body||{},previous);
+    const settings=AuthorizationBoundary.cleanSettings(OptionCatalog.reconcile(req.body||{},previous));
     if(previous.productHierarchy?.nodes?.some(n=>n.deletedAt)){
       settings.productHierarchy ||= structuredClone(previous.productHierarchy);
       for(const old of previous.productHierarchy.nodes.filter(n=>n.deletedAt)){

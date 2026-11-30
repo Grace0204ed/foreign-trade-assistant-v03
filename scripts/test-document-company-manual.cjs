@@ -10,7 +10,7 @@ app.whenReady().then(async()=>{
  async function pdf(kind,type){
   await run(`quotationDesktop.createDocumentPreview({html:quoteSettingsContext.outputHtml('${kind}'),fileName:'${type}.pdf'})`);
   const p=[...output.previews.values()].at(-1),parser=new(require('pdf-parse').PDFParse)({data:p.pdf});
-  try{const result=await parser.getText(),text=result.text.normalize('NFKC');assert(text.includes('QA B COMPANY'),type+' selected company in real PDF');assert(!text.includes('QA A COMPANY'),type+' previous company absent from PDF');assert(text.includes('B SIGNER'),type+' named signatory retained for handwriting');assert.equal(result.total,1);fs.writeFileSync(path.join(dir,type+'.pdf'),p.pdf);fs.writeFileSync(path.join(dir,type+'.png'),(await parser.getScreenshot({desiredWidth:1100,imageBuffer:true,imageDataUrl:false})).pages[0].data);}finally{await parser.destroy();p.win?.destroy();output.previews.delete(p.token);}
+  try{const result=await parser.getText(),text=result.text.normalize('NFKC');assert(text.includes('QA B COMPANY'),type+' selected company in real PDF');assert(!text.includes('QA A COMPANY'),type+' previous company absent from PDF');assert(!/Authorized Signatory[^\n]*B SIGNER/.test(text),type+' manual PDF signer line remains blank');assert.equal(result.total,1);fs.writeFileSync(path.join(dir,type+'.pdf'),p.pdf);fs.writeFileSync(path.join(dir,type+'.png'),(await parser.getScreenshot({desiredWidth:1100,imageBuffer:true,imageDataUrl:false})).pages[0].data);}finally{await parser.destroy();p.win?.destroy();output.previews.delete(p.token);}
  }
  try{
   await win.loadURL(base);await wait('!!window.foreignTradeStartupReady');await run('window.foreignTradeStartupReady');
@@ -35,7 +35,7 @@ app.whenReady().then(async()=>{
    assert.equal(await run(`document.querySelector('#signing-controls-${kind} [data-signature-choice]').value`),'none','manual choice stays selected');
    assert(await run(`!!document.querySelector('#${host} [data-manual-signature]')&&!!document.querySelector('#${host} [data-manual-seal]')`),type+' both handwriting spaces retained');
    assert(!await run(`!!document.querySelector('#${host} .signing-composite img')`),type+' electronic images hidden');
-   assert(await run(`document.querySelector('#${host}').textContent.includes('B SIGNER')`),type+' signatory name retained');
+   assert(!await run(`document.querySelector('#${host} .document-signature-block')?.textContent.includes('B SIGNER')||document.querySelector('#${host} .authorization-signatures')?.textContent.includes('B SIGNER')`),type+' manual signatory remains blank');
    if(type!=='packing')await pdf(kind,type);
    if(type==='quotation'){
     assert(await run(`document.querySelector('#quote-preview').textContent.includes('B-ACCOUNT')&&!document.querySelector('#quote-preview').textContent.includes('A-ACCOUNT')`),'bank data follows selected company');
@@ -59,3 +59,4 @@ app.whenReady().then(async()=>{
  }catch(error){fs.writeFileSync(path.join(dir,'failure.png'),(await win.webContents.capturePage()).toPNG());throw error;}
  finally{for(const p of output.previews.values())p.win?.destroy();win.destroy();server.closeAllConnections?.();await new Promise(r=>server.close(r));app.quit();}
 }).catch(error=>{console.error(error.stack);app.exit(1)});
+
