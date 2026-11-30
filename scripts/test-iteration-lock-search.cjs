@@ -38,7 +38,8 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('[data-lock-eye]').click();document.querySelector('[data-unlock]').click()");try{await wait("!document.querySelector('#application-lock-screen')");}catch(e){console.error(await run("({error:document.querySelector('.app-lock-error')?.textContent,lock:quoteSettingsContext.settings.applicationLock,retry:localStorage.getItem('fta-app-lock-retries-v1')})"));throw e;}
   await run("AppLock.configure({enabled:false});document.querySelector('[data-create-document=quotation]').click();document.querySelector('#open-product-picker-btn').click();document.querySelector('#product-picker-search').value='  特制液压  ';document.querySelector('#product-picker-search').dispatchEvent(new Event('input'))");
   const cards="[...document.querySelectorAll('#product-picker-list [data-pick-product]')].map(b=>b.closest('article')?.textContent||b.parentElement.textContent)";
-  assert.equal((await run(cards)).length,1,'structured specification search');
+  assert.equal((await run(cards)).length,0,'parameters do not match the model/name-only picker search');
+  await run("document.querySelector('#product-picker-search').value='吉布提设备';document.querySelector('#product-picker-search').dispatchEvent(new Event('input'))");assert.equal((await run(cards)).length,1,'product name search');
   await run("document.querySelector('#product-picker-search').value=' english ';document.querySelector('#product-picker-search').dispatchEvent(new Event('input'))");assert.equal((await run(cards)).length,1,'case and trim');
   await run("document.querySelector('#product-picker-search').value='';document.querySelector('#product-picker-category').value='挖掘机';document.querySelector('#product-picker-brand').value='QA';document.querySelector('#product-picker-category').dispatchEvent(new Event('change'))");
   const ordered=await run("[...document.querySelectorAll('#product-picker-list [data-pick-product]')].map(b=>b.dataset.pickProduct)");
@@ -48,6 +49,6 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#close-product-picker-btn').click();document.querySelector('[data-create-document=invoice]').click();document.querySelector('#open-product-picker-btn').click()");
   assert.equal(await run("document.querySelector('#product-picker-search').value"),'');assert.equal(await run("document.querySelector('#product-picker-category').value"),'');
   assert.equal((await request('/api/products')).products.length,fixtures.length,'source records unchanged');
-  console.log('PASS isolated lock validation/atomic candidate, disable persistence and reload, original PIN unlock and eye toggle, actual product picker structured search, combined filters, natural sort, reopen policy and document isolation. '+process.env.QUOTE_DATA_DIR);
+  console.log('PASS isolated lock validation/atomic candidate, disable persistence and reload, original PIN unlock and eye toggle, actual model/name-only picker search, parameter exclusion, combined filters, natural sort, reopen policy and document isolation. '+process.env.QUOTE_DATA_DIR);
  }finally{win.destroy();server.close();app.quit();}
 }).catch(e=>{console.error(e);app.exit(1)});
