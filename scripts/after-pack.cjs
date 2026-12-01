@@ -42,6 +42,8 @@ module.exports=async context=>{
   }
   const nativeBinary=path.join(root,'resources','app.asar.unpacked','node_modules','better-sqlite3','build','Release','better_sqlite3.node');
   await fs.access(nativeBinary);
+  const distribution=require('./check-distribution-content.cjs').archiveCheck(path.join(root,'resources','app.asar'));
+  console.log('Packaged product-only catalog: '+distribution.products+' products, '+distribution.images+' images; no business storage');
   const executable=path.join(root,`${context.packager.appInfo.productFilename}.exe`);
   await verifyPackagedRuntime(executable,root);
 };

@@ -7,6 +7,7 @@ app.whenReady().then(async()=>{const server=await require('../server').startServ
  const upload=async(selector,word,format='image/png')=>run(`(async()=>{const c=document.createElement('canvas');c.width=500;c.height=180;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,500,180);x.fillStyle=${JSON.stringify(word==='QA SEAL'?'#c62028':'#121a24')};x.font='italic bold 54px Georgia';x.fillText(${JSON.stringify(word)},20,110);const url=c.toDataURL('${format}',.97);const bytes=await(await fetch(url)).arrayBuffer(),file=new File([bytes],'qa.'+('${format}'==='image/jpeg'?'jpg':'png'),{type:'${format}'}),list=new DataTransfer();list.items.add(file);const input=document.querySelector(${JSON.stringify(selector)});input.files=list.files;input.dispatchEvent(new Event('change',{bubbles:true}));return url;})()`);
  try{
   await win.loadURL(base);await wait('!!document.querySelector("#bilingual-signature-settings")');
+  await run(`quoteSettingsContext.save({bankFields:[{id:'qa-bank',labelEn:'Account Number',labelZh:'银行账号',value:'QA-ACCOUNT',visible:true}]})`);
   await run(`document.querySelector('[data-view=settings]').click();document.querySelector('[data-settings-section=company]').click()`);
   await run(`document.querySelector('[data-signature-name=zh]').value='测试签署人';document.querySelector('[data-signature-title=zh]').value='负责人'`);
   const zhOriginal=await upload('[data-signature-upload=zh]','QA SIGN ZH','image/jpeg');

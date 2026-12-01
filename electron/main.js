@@ -57,6 +57,12 @@ function runPackagedSelfTest() {
   if (result?.ok !== 1) throw new Error("SQLite packaged runtime returned an invalid result");
   require("express");
   require("electron-updater");
+  process.env.QUOTE_DATA_DIR=dataDir();process.env.FTA_STARTER_PRODUCTS='1';
+  const {db}=require('../server/db'),profile=JSON.parse(db.prepare('SELECT data_json FROM company_settings WHERE id=1').get().data_json),catalog=require('../server/starter-products').read();
+  for(const key of ['companyNameEn','companyNameZh','companyAddressEn','companyAddressZh','companyPhone','companyEmail','contactPerson'])if(profile[key])throw Error('Fresh installation must have blank company data');
+  for(const table of ['quotations','quotation_items','quote_versions','quote_series','customers'])if(db.prepare('SELECT COUNT(*) n FROM '+table).get().n)throw Error('Fresh installation contains business records: '+table);
+  if(db.prepare('SELECT COUNT(*) n FROM products').get().n!==catalog.productCount)throw Error('Bundled product catalog was not initialized');
+  console.log('FTA_FRESH_DISTRIBUTION_OK products='+catalog.productCount+' history=0 customers=0 company=blank');
   console.log(`FTA_PACKAGED_SELF_TEST_OK electron=${process.versions.electron} modules=${process.versions.modules} arch=${process.arch}`);
 }
 
@@ -67,6 +73,7 @@ async function startLocalServer() {
   }
   localServer=null;
   process.env.QUOTE_DATA_DIR=dataDir();
+  if(app.isPackaged)process.env.FTA_STARTER_PRODUCTS='1';
   const {startServer}=require("../server/index");
   try { localServer=await startServer(desktopPort); }
   catch(error) {

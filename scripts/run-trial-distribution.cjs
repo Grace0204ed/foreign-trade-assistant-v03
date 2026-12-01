@@ -1,0 +1,3 @@
+'use strict';
+const {spawnSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fta-trial-distribution-'));
+for(const phase of ['fresh','upgrade']){const env={...process.env,QUOTE_DATA_DIR:dir,FTA_STARTER_PRODUCTS:'1',FTA_TRIAL_PHASE:phase};delete env.ELECTRON_RUN_AS_NODE;const result=spawnSync(require('electron'),[path.join(__dirname,'test-trial-distribution.cjs')],{env,stdio:'inherit',timeout:180000});if(result.status!==0)process.exit(result.status||1);}console.log('PASS fresh colleague distribution and real upgrade preservation; evidence '+dir);

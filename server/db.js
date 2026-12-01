@@ -485,20 +485,21 @@ function seed() {
 
   const settingsCount = db.prepare("SELECT COUNT(*) AS count FROM company_settings").get().count;
   if (!settingsCount) {
-    db.prepare("INSERT INTO company_settings (id, data_json, created_at, updated_at) VALUES (1, ?, ?, ?)").run(JSON.stringify({
-      companyNameEn: "Example Trading Co., Ltd.",
-      companyNameZh: "示例贸易有限公司",
-      contactPerson: "张三",
+    db.transaction(()=>{db.prepare("INSERT INTO company_settings (id, data_json, created_at, updated_at) VALUES (1, ?, ?, ?)").run(JSON.stringify({
+      companyNameEn: "",
+      companyNameZh: "",
+      contactPerson: "",
       companyPhone: "",
       companyEmail: "",
-      companyAddressEn: "Hefei, China",
-      companyAddressZh: "中国合肥",
+      companyAddressEn: "",
+      companyAddressZh: "",
       currency: "USD",
       showFreightDetailInPdf: false,
       logoPath: "",
       backgroundPath: "",
       stampPath: ""
     }), now(), now());
+    if(process.env.FTA_STARTER_PRODUCTS==='1')require('./starter-products').seed(db);})();
   }
 
   if (!db.prepare("SELECT COUNT(*) AS count FROM ports").get().count) {
@@ -516,8 +517,8 @@ function seed() {
   }
   seedDefaultPorts();
 
-  // Business customers/products are created only by an explicit user action.
-  // Startup and upgrades never inject demonstration business records.
+  // Customers and history are created only by an explicit user action. A fresh
+  // packaged install may receive the product-only catalog above; upgrades never reseed it.
 
   if (!db.prepare("SELECT COUNT(*) AS count FROM vehicle_types").get().count) {
     const rows = [["truck-crane","随车吊","Truck-mounted crane"],["garbage-compactor","垃圾压缩车","Garbage compactor truck"],["sewer-cleaner","清洗吸污车","Sewer cleaning truck"],["sprinkler","洒水车","Water sprinkler truck"],["fuel-tanker","油罐车","Fuel tanker truck"],["aerial-platform","高空作业车","Aerial work platform"]];

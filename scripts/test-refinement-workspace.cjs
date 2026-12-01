@@ -12,7 +12,7 @@ app.whenReady().then(async()=>{
  win.webContents.on('console-message',(_e,l,m)=>{if(l===3)errors.push(m);});
  try{
   await win.loadURL(base);await wait("document.querySelectorAll('#overview-metrics article').length===4");
-  assert.equal(await run('quoteSettingsContext.settings.companyNameEn'),'Example Trading Co., Ltd.');
+  assert.equal(await run('quoteSettingsContext.settings.companyNameEn'),'','fresh installation leaves company identity blank');
   assert.equal(await run("quoteSettingsContext.settings.bankFields.find(f=>f.id==='bank-account-number').value"),'');
   assert.equal((await request('/api/customers')).length,0,'fresh installation has no demonstration customers');
   await run("document.querySelector('[data-view=products]').click();document.querySelector('#library-new-product').click()");

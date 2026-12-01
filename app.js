@@ -182,16 +182,16 @@
   ];
 
   const defaultSettings = {
-    companyNameEn: "Example Trading Co., Ltd.",
-    companyNameZh: "示例贸易有限公司",
-    contactPerson: "张三",
+    companyNameEn: "",
+    companyNameZh: "",
+    contactPerson: "",
     companyPhone: "",
     companyEmail: "",
-    companyAddressEn: "Hefei, China",
-    companyAddressZh: "中国合肥",
+    companyAddressEn: "",
+    companyAddressZh: "",
     currency: "USD",
-    businessLineEn: "Used construction machinery and vehicles.",
-    businessLineZh: "二手工程机械及车辆供应。",
+    businessLineEn: "",
+    businessLineZh: "",
     contactFields: [
       { id: "contact-phone", labelEn: "Phone", labelZh: "电话", type: "text", value: "", visible: true, sortOrder: 10 },
       { id: "contact-whatsapp", labelEn: "WhatsApp", labelZh: "WhatsApp", type: "text", value: "", visible: true, sortOrder: 20 },
@@ -199,8 +199,8 @@
       { id: "contact-wechat", labelEn: "WeChat", labelZh: "微信", type: "text", value: "", visible: true, sortOrder: 40 }
     ],
     bankFields: [
-      { id: "bank-transfer-title", labelEn: "Payment Terms", labelZh: "付款条款", value: "T/T 100%", visible: true, sortOrder: 10 },
-      { id: "bank-pay-to", labelEn: "Payment Instructions", labelZh: "付款说明", value: "Please make payment via SWIFT (T/T) to the following account. / 请通过 SWIFT（T/T）汇款至以下账户。", visible: true, sortOrder: 20 },
+      { id: "bank-transfer-title", labelEn: "Payment Terms", labelZh: "付款条款", value: "", visible: true, sortOrder: 10 },
+      { id: "bank-pay-to", labelEn: "Payment Instructions", labelZh: "付款说明", value: "", visible: true, sortOrder: 20 },
       { id: "bank-account-number", labelEn: "Account Number", labelZh: "银行账号", value: "", visible: true, sortOrder: 30 },
       { id: "bank-account-name", labelEn: "Account Name", labelZh: "账户名称", value: "", visible: true, sortOrder: 40 },
       { id: "bank-name", labelEn: "Bank Name", labelZh: "银行名称", value: "", visible: true, sortOrder: 50 },
@@ -208,9 +208,9 @@
       { id: "bank-branch", labelEn: "Branch Code", labelZh: "分行代码", value: "", visible: true, sortOrder: 70 },
       { id: "bank-address", labelEn: "Bank Address", labelZh: "银行地址", value: "", visible: true, sortOrder: 80 },
       { id: "bank-country", labelEn: "Country/Region", labelZh: "国家/地区", value: "", visible: true, sortOrder: 90 },
-      { id: "bank-account-type", labelEn: "Account Type", labelZh: "账户类型", value: "Business Account", visible: true, sortOrder: 100 },
-      { id: "bank-payment-method", labelEn: "Payment Method Notes", labelZh: "付款方式备注", value: "For the payment of goods, please make a SWIFT(T/T) or CHATS(HK Local Payment) payment.", visible: true, sortOrder: 110 },
-      { id: "bank-note", labelEn: "Notes", labelZh: "备注", value: "Please include [Buyer's Name, Invoice/Contract Number, and Product Name] in the memo or note section when making the payment. The deposit is non-refundable.", visible: true, sortOrder: 120 }
+      { id: "bank-account-type", labelEn: "Account Type", labelZh: "账户类型", value: "", visible: true, sortOrder: 100 },
+      { id: "bank-payment-method", labelEn: "Payment Method Notes", labelZh: "付款方式备注", value: "", visible: true, sortOrder: 110 },
+      { id: "bank-note", labelEn: "Notes", labelZh: "备注", value: "", visible: true, sortOrder: 120 }
     ],
     paymentQrFields: [
       { id: "qr-wechat-pay", labelEn: "WeChat Pay QR Code", labelZh: "微信收款码", value: "", visible: true, sortOrder: 10 },
@@ -1804,7 +1804,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   }
   function documentCompanies(kind) {
     const doc=workflowDocument(kind),snapshot=doc?.companySnapshot||{};
-    const rows=(settings.companyProfiles||[]).map(p=>({id:p.id,name:p.id===settings.activeCompanyId?(settings.companyNameZh||settings.companyNameEn):(p.data.companyNameZh||p.data.companyNameEn)}));
+    const rows=(settings.companyProfiles||[]).map(p=>({id:p.id,name:(p.id===settings.activeCompanyId?(settings.companyNameZh||settings.companyNameEn):(p.data.companyNameZh||p.data.companyNameEn))||'未设置公司'}));
     let id=doc?.companyProfileId||snapshot.activeCompanyId||rows.find(p=>{const data=p.id===settings.activeCompanyId?settings:settings.companyProfiles.find(v=>v.id===p.id)?.data;return snapshot.companyNameEn&&snapshot.companyNameEn===data?.companyNameEn||snapshot.companyNameZh&&snapshot.companyNameZh===data?.companyNameZh;})?.id||settings.activeCompanyId;
     if(id&&!rows.some(p=>p.id===id))rows.push({id,name:snapshot.companyNameZh||snapshot.companyNameEn||'已保存公司'});
     return {rows,id,locked:!!doc?.isFormal};
@@ -1848,7 +1848,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   function blankCompanyProfile() {
     const fields=companyProfileData({...defaultSettings,...settings});
     for(const key of Object.keys(fields)) fields[key]=Array.isArray(fields[key])?[]:'';
-    fields.companyNameZh='新公司';
+    fields.companyNameZh='';
     fields.bankFields=(defaultSettings.bankFields||[]).map(f=>({...f,value:''}));
     fields.paymentQrFields=(defaultSettings.paymentQrFields||[]).map(f=>({...f,value:''}));
     fields.agencySignatureRotation=0;
@@ -1884,7 +1884,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
   function renderSettings() {
     storeActiveCompany();
     const companySelect=$('company-profile-select');
-    if(companySelect){companySelect.innerHTML=settings.companyProfiles.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.data.companyNameZh||p.data.companyNameEn)}</option>`).join('');companySelect.value=settings.activeCompanyId;companySelect.onchange=()=>switchCompanyProfile(companySelect.value);}
+    if(companySelect){companySelect.innerHTML=settings.companyProfiles.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.data.companyNameZh||p.data.companyNameEn||'未设置公司')}</option>`).join('');companySelect.value=settings.activeCompanyId;companySelect.onchange=()=>switchCompanyProfile(companySelect.value);}
     for(const [id,action] of [['add-company-profile','add'],['save-company-profile','save'],['delete-company-profile','delete']]){
       if($(id)){ $(id).onclick=()=>changeCompanyProfiles(action);$(id).disabled=!isAdmin(); }
     }
