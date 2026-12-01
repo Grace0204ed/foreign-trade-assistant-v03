@@ -7345,7 +7345,7 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
       const available=companyName.clientWidth;
       if(available>0&&companyName.scrollWidth>available)companyName.style.fontSize=`${Math.max(9,19*available/companyName.scrollWidth)}px`;
     }
-    host.querySelectorAll('.packing-summary,.packing-route,.document-related-order').forEach(el=>el.remove());
+    host.querySelectorAll('.packing-footer,.packing-summary,.packing-route,.document-related-order').forEach(el=>el.remove());
     const pendingPrices=currentQuote.items.some(item=>item.values?.unitPrice===''||item.values?.unitPrice==null);
     window.TradeReferencePaper?.amountWords(host,currentQuote,{label:labelText,money:dualMoneyText,total:quoteTotal(currentQuote),totalVisible:visibleQuoteField('totalAmount')});
     const totalBox=host.querySelector('.preview-total');if(totalBox){const title=pendingPrices?labelText('Priced items subtotal','已报价项目小计'):labelText('Total','总金额'),amount=dualMoneyText(total(),currentQuote.currency||settings.currency);if(host.classList.contains('simple-quotation'))totalBox.innerHTML='<span class="simple-quotation-total-label">'+escapeHtml(title)+'</span><strong class="simple-quotation-total-value">'+escapeHtml(amount)+'</strong>';else totalBox.textContent=title+': '+amount;}
@@ -7363,8 +7363,9 @@ const metrics=[['本月报价',monthlyQuotes.length+' 份',moneySummary(monthlyQ
       summary.textContent=[['packages','Packages','件数'],['netWeight','Net weight (kg)','净重（kg）'],['grossWeight','Gross weight (kg)','毛重（kg）'],['cbm','Volume (m³)','体积（m³）']].map(([key,en,zh])=>{
         const rows=currentQuote.items.filter(i=>(i.kind||'product')==='product').map(i=>currentQuote.packing?.[i.id]?.[key]);
         return labelText(en,zh)+': '+(rows.length&&rows.every(v=>v!==''&&v!=null&&Number.isFinite(Number(v)))?Number(rows.reduce((sum,v)=>sum+Number(v),0).toFixed(3)):'—');
-      }).join(' · ');host.querySelector('table')?.after(summary);
-      const route=document.createElement('p');route.className='packing-route';route.textContent=labelText('Origin Port','起运港')+': '+localizedSlashValue(currentQuote.terms.originPort||'—',displayMode())+' / '+labelText('Destination Port','目的港')+': '+localizedSlashValue(currentQuote.terms.port||'—',displayMode());host.append(route);
+      }).join(' · ');
+      const route=document.createElement('p');route.className='packing-route';route.textContent=labelText('Origin Port','起运港')+': '+localizedSlashValue(currentQuote.terms.originPort||'—',displayMode())+' / '+labelText('Destination Port','目的港')+': '+localizedSlashValue(currentQuote.terms.port||'—',displayMode());
+      const footer=document.createElement('div');footer.className='packing-footer';footer.append(summary,route);const table=host.querySelector('table');if(table)table.after(footer);else host.append(footer);
     }
     const heading=host.querySelector('table')?.closest('.preview-panel')?.querySelector('h3');
     if(heading && ['packing','commercial'].includes(currentQuote.documentType)) heading.textContent=documentTypeTitle();

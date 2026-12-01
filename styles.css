@@ -2163,6 +2163,8 @@ body.auth-locked.sidebar-collapsed .sidebar > nav:not(.sidebar-toggle) { display
 @media print {
  body.printing-standard #view-quote,body.printing-standard .quote-output-pane { margin:0!important; padding:0!important; }
  body.printing-standard #view-quote > :not(.quote-split-workspace) { display:none!important; }
+ /* Keep packing totals with their route instead of orphaning one short line. */
+ #quote-preview .packing-footer { break-inside:avoid; page-break-inside:avoid; }
 }
 
 #work-recovery-modal .modal-card,#pdf-selection-modal .modal-card{max-height:85vh;overflow:auto;width:min(760px,92vw)}
